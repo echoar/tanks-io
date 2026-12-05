@@ -719,7 +719,7 @@
       if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
         // touchAimVector.x = right (+), touchAimVector.y = up (+)
         const stickRelativeAngle = Math.atan2(touchAimVector.x, touchAimVector.y);
-        targetTurretAngle = cameraYaw + stickRelativeAngle;
+        targetTurretAngle = cameraYaw - stickRelativeAngle;
       } else if (!isTouch) {
         // On desktop with mouse: aim directly at 3D raycast target
         targetTurretAngle = Math.atan2(turretWorldPos.x - targetAimPoint.x, turretWorldPos.z - targetAimPoint.z);
