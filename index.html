@@ -126,7 +126,7 @@
     }
 
   </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="three.min.js"></script>
 </head>
 <body>
   <div id="canvas-container"></div>
@@ -137,6 +137,7 @@
       <div class="badge">FPS: <span id="fps-val">60</span></div>
     </div>
     <div id="crosshair"><div id="crosshair-dot"></div></div>
+    <div id="gun-reticle"><div id="gun-circle"></div><div id="gun-dot"></div></div>
     
     <!-- Whacky Sci-Fi / WW2 Abilities Bar -->
     <div id="abilities-bar">
@@ -167,6 +168,22 @@
     <div id="fire-btn-mobile">FIRE</div>
   </div>
   <script>
+    window.onerror = function(msg, url, line, col, error) {
+      const d = document.createElement('div');
+      d.id = 'debug-error-box';
+      d.style.position = 'fixed';
+      d.style.top = '0';
+      d.style.left = '0';
+      d.style.width = '100%';
+      d.style.background = 'red';
+      d.style.color = 'white';
+      d.style.fontSize = '12px';
+      d.style.padding = '8px';
+      d.style.zIndex = '999999';
+      d.innerText = 'JS ERROR: ' + msg + ' | Line ' + line + ':' + col + ' | Stack: ' + (error ? error.stack : 'none');
+      document.body.appendChild(d);
+    };
+
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const actx = new AudioCtx();
     function playShotSound() {
@@ -673,14 +690,16 @@
       const projected = gunTargetWorld.clone().project(camera);
 
       const gunReticleElem = document.getElementById('gun-reticle');
-      if (projected.z < 1.0) { // in front of camera
-        const screenX = (projected.x * 0.5 + 0.5) * window.innerWidth;
-        const screenY = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
-        gunReticleElem.style.left = screenX + 'px';
-        gunReticleElem.style.top = screenY + 'px';
-        gunReticleElem.style.opacity = '1';
-      } else {
-        gunReticleElem.style.opacity = '0';
+      if (gunReticleElem) {
+        if (projected.z < 1.0) {
+          const screenX = (projected.x * 0.5 + 0.5) * window.innerWidth;
+          const screenY = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
+          gunReticleElem.style.left = screenX + 'px';
+          gunReticleElem.style.top = screenY + 'px';
+          gunReticleElem.style.opacity = '1';
+        } else {
+          gunReticleElem.style.opacity = '0';
+        }
       }
 
       renderer.render(scene, camera);
