@@ -713,15 +713,18 @@
       const turretWorldPos = new THREE.Vector3();
       playerTank.turretPivot.getWorldPosition(turretWorldPos);
 
-      // Persistent Aiming: Only update aim angle when stick is actively held
+      // 100% Camera-Relative Aiming (Brawl Stars / WoT Mobile Standard)
+      // When thumb pushes UP -> aims straight ahead of camera
+      // When thumb pushes RIGHT -> aims to the right of camera view
       if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
-        // On touch: steer aim angle continuously based on stick angle
-        targetTurretAngle = Math.atan2(touchAimVector.x, -touchAimVector.y);
+        // touchAimVector.x = right (+), touchAimVector.y = up (+)
+        const stickRelativeAngle = Math.atan2(touchAimVector.x, touchAimVector.y);
+        targetTurretAngle = cameraYaw + stickRelativeAngle;
       } else if (!isTouch) {
-        // On desktop with mouse: aim at 3D raycast target
-        targetTurretAngle = Math.atan2(targetAimPoint.x - turretWorldPos.x, targetAimPoint.z - turretWorldPos.z);
+        // On desktop with mouse: aim directly at 3D raycast target
+        targetTurretAngle = Math.atan2(turretWorldPos.x - targetAimPoint.x, turretWorldPos.z - targetAimPoint.z);
       }
-      // If mobile and stick released: targetTurretAngle stays where it was! Zero snapping back!
+      // When joystick released: turret maintains current heading, zero snapping!
 
       // Smooth Turret Traverse (WoT style traverse rate: 3.5 rad/sec)
       const desiredRelAngle = targetTurretAngle - hullHeading;
@@ -736,10 +739,8 @@
         playerTank.barrelPivot.position.z -= 4.0 * dt;
       }
 
-      // Camera Positioning: Orbit around tank based on intended aim (cameraYaw)
-      if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
-        cameraYaw = targetTurretAngle;
-      }
+      // Camera Positioning: Camera is controlled by screen swipe (free-look)
+      // Turret traverses independently toward targetTurretAngle
       
       const camDist = 18.0;
       const camHeight = 7.5;
