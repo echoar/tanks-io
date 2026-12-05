@@ -125,6 +125,64 @@
       }
     }
 
+  
+    /* Intended Aim Crosshair (Center) */
+    #intended-crosshair {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 40px; height: 40px; pointer-events: none; z-index: 12;
+    }
+    #crosshair-bracket-left, #crosshair-bracket-right {
+      position: absolute; top: 8px; width: 8px; height: 24px;
+      border: 2px solid rgba(255, 255, 255, 0.7);
+    }
+    #crosshair-bracket-left { left: 0; border-right: none; }
+    #crosshair-bracket-right { right: 0; border-left: none; }
+    #intended-dot {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 4px; height: 4px; background: #ffffff; border-radius: 50%;
+    }
+    #lock-badge {
+      position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 255, 170, 0.9); color: #0f172a; font-size: 10px; font-weight: 900;
+      padding: 2px 6px; border-radius: 4px; letter-spacing: 1px; display: none;
+      box-shadow: 0 0 10px rgba(0, 255, 170, 0.8);
+    }
+
+    /* Actual Gun Reticle (Projected 3D Barrel Aim Point) */
+    #actual-gun-reticle {
+      position: absolute; width: 32px; height: 32px; pointer-events: none;
+      transform: translate(-50%, -50%); z-index: 11; transition: opacity 0.1s;
+    }
+    #actual-gun-circle {
+      width: 100%; height: 100%; border-radius: 50%;
+      border: 2px dashed #00ffff; box-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+      transition: border-color 0.1s, box-shadow 0.1s;
+    }
+    #actual-gun-dot {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 6px; height: 6px; background: #00ffff; border-radius: 50%;
+      transition: background 0.1s, box-shadow 0.1s;
+    }
+
+    /* When Aligned: Glowing Neon Green Lock */
+    .aligned #crosshair-bracket-left, .aligned #crosshair-bracket-right {
+      border-color: #00ffaa !important;
+      box-shadow: 0 0 8px rgba(0, 255, 170, 0.7);
+    }
+    .aligned #intended-dot {
+      background: #00ffaa !important;
+      box-shadow: 0 0 10px #00ffaa;
+    }
+    .aligned #actual-gun-circle {
+      border-color: #00ffaa !important;
+      border-style: solid !important;
+      box-shadow: 0 0 15px rgba(0, 255, 170, 0.9);
+    }
+    .aligned #actual-gun-dot {
+      background: #00ffaa !important;
+      box-shadow: 0 0 12px #00ffaa;
+    }
+
   </style>
   <script src="three.min.js"></script>
 </head>
@@ -445,6 +503,55 @@
       document.getElementById('controls-hint').style.display = 'none';
     }
 
+    
+    // --- TOUCH SCREEN SWIPE FOR QUICK CAMERA PAN ---
+    let cameraYaw = 0;
+    let cameraPitch = 0.28; // default elevation angle
+    let activeSwipeId = null;
+    let lastSwipeX = 0;
+    let lastSwipeY = 0;
+
+    window.addEventListener('touchstart', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        // Only start camera swipe if touch is NOT on left stick or right buttons
+        const isLeftZone = (t.clientX < 150 && t.clientY > window.innerHeight - 180);
+        const isRightZone = (t.clientX > window.innerWidth - 150 && t.clientY > window.innerHeight - 240);
+        if (!isLeftZone && !isRightZone && activeSwipeId === null) {
+          activeSwipeId = t.identifier;
+          lastSwipeX = t.clientX;
+          lastSwipeY = t.clientY;
+        }
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === activeSwipeId) {
+          const dx = t.clientX - lastSwipeX;
+          const dy = t.clientY - lastSwipeY;
+          lastSwipeX = t.clientX;
+          lastSwipeY = t.clientY;
+
+          // Rotate camera yaw & pitch
+          cameraYaw -= dx * 0.0055;
+          cameraPitch = Math.max(0.1, Math.min(0.65, cameraPitch + dy * 0.004));
+
+          // Also steer intended aim with camera swipe
+          targetTurretAngle = cameraYaw;
+        }
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === activeSwipeId) {
+          activeSwipeId = null;
+        }
+      }
+    }, { passive: true });
+
     let touchMoveVector = { x: 0, y: 0 };
     let touchAimVector = { x: 0, y: 0 };
 
@@ -609,7 +716,7 @@
       // Persistent Aiming: Only update aim angle when stick is actively held
       if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
         // On touch: steer aim angle continuously based on stick angle
-        targetTurretAngle = Math.atan2(-touchAimVector.x, -touchAimVector.y);
+        targetTurretAngle = Math.atan2(touchAimVector.x, -touchAimVector.y);
       } else if (!isTouch) {
         // On desktop with mouse: aim at 3D raycast target
         targetTurretAngle = Math.atan2(targetAimPoint.x - turretWorldPos.x, targetAimPoint.z - turretWorldPos.z);
@@ -629,13 +736,18 @@
         playerTank.barrelPivot.position.z -= 4.0 * dt;
       }
 
-      // Third-person chase camera positioned behind the turret heading
-      const actualTurretWorldAngle = hullHeading + playerTank.turretPivot.rotation.y;
-      const camOffset = new THREE.Vector3(0, 7.5, 17.5);
-      const camRot = new THREE.Euler(0, actualTurretWorldAngle, 0);
-      camOffset.applyEuler(camRot);
-      const targetCamPos = new THREE.Vector3().copy(turretWorldPos).add(camOffset);
-      camera.position.lerp(targetCamPos, 0.15); // Smooth camera lag
+      // Camera Positioning: Orbit around tank based on intended aim (cameraYaw)
+      if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
+        cameraYaw = targetTurretAngle;
+      }
+      
+      const camDist = 18.0;
+      const camHeight = 7.5;
+      const camX = turretWorldPos.x + Math.sin(cameraYaw) * camDist;
+      const camZ = turretWorldPos.z + Math.cos(cameraYaw) * camDist;
+      const camY = turretWorldPos.y + camHeight;
+      const idealCamPos = new THREE.Vector3(camX, camY, camZ);
+      camera.position.lerp(idealCamPos, 0.18);
       camera.lookAt(turretWorldPos.x, turretWorldPos.y + 1.8, turretWorldPos.z);
 
       for (let i = shells.length - 1; i >= 0; i--) {
@@ -692,27 +804,44 @@
       }
 
       
-      // Project 3D Gun Barrel Aim Point onto Screen (World of Tanks Dynamic Reticle)
+      // 3D Gun Reticle Projection & Alignment Calculation
       const muzzlePos = new THREE.Vector3();
       playerTank.barrelPivot.localToWorld(muzzlePos.set(0, 0, -4.6));
       const barrelBase = new THREE.Vector3();
       playerTank.barrelPivot.localToWorld(barrelBase.set(0, 0, 0));
       const gunAimDir = new THREE.Vector3().subVectors(muzzlePos, barrelBase).normalize();
 
-      // Look 50 units ahead of cannon
-      const gunTargetWorld = new THREE.Vector3().copy(muzzlePos).addScaledVector(gunAimDir, 50.0);
+      const gunTargetWorld = new THREE.Vector3().copy(muzzlePos).addScaledVector(gunAimDir, 45.0);
       const projected = gunTargetWorld.clone().project(camera);
 
-      const gunReticleElem = document.getElementById('gun-reticle');
-      if (gunReticleElem) {
+      const actualReticle = document.getElementById('actual-gun-reticle');
+      const intendedCrosshair = document.getElementById('intended-crosshair');
+      const lockBadge = document.getElementById('lock-badge');
+
+      if (actualReticle && intendedCrosshair) {
         if (projected.z < 1.0) {
           const screenX = (projected.x * 0.5 + 0.5) * window.innerWidth;
           const screenY = (-(projected.y * 0.5) + 0.5) * window.innerHeight;
-          gunReticleElem.style.left = screenX + 'px';
-          gunReticleElem.style.top = screenY + 'px';
-          gunReticleElem.style.opacity = '1';
+          actualReticle.style.left = screenX + 'px';
+          actualReticle.style.top = screenY + 'px';
+          actualReticle.style.opacity = '1';
+
+          // Distance between screen center (intended aim) and actual gun reticle
+          const distToCenter = Math.hypot(screenX - window.innerWidth / 2, screenY - window.innerHeight / 2);
+
+          // When aligned (< 18px on screen): Lock On!
+          if (distToCenter < 18) {
+            intendedCrosshair.classList.add('aligned');
+            actualReticle.classList.add('aligned');
+            if (lockBadge) lockBadge.style.display = 'block';
+          } else {
+            intendedCrosshair.classList.remove('aligned');
+            actualReticle.classList.remove('aligned');
+            if (lockBadge) lockBadge.style.display = 'none';
+          }
         } else {
-          gunReticleElem.style.opacity = '0';
+          actualReticle.style.opacity = '0';
+          if (lockBadge) lockBadge.style.display = 'none';
         }
       }
 
