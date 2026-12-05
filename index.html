@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Tanks.io — Krunker x World of Tanks Prototype</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #1a1e24; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    #canvas-container { width: 100%; height: 100%; position: absolute; left: 0; top: 0; z-index: 1; }
+    #hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ''; position: absolute; background: rgba(0, 255, 170, 0.85); box-shadow: 0 0 6px rgba(0, 255, 170, 0.6);
+    }
+    #crosshair::before { top: 11px; left: 0; width: 24px; height: 2px; }
+    #crosshair::after { top: 0; left: 11px; width: 2px; height: 24px; }
+    #crosshair-dot {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 4px; height: 4px; background: #ff3366; border-radius: 50%;
+    }
+    #top-bar {
+      position: absolute; top: 16px; left: 20px; right: 20px; display: flex; justify-content: space-between; align-items: center;
+      color: #fff; font-weight: bold; text-transform: uppercase; letter-spacing: 1px;
+    }
+    .badge {
+      background: rgba(15, 20, 28, 0.85); padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex; align-items: center; gap: 8px; font-size: 14px; backdrop-filter: blur(4px);
+    }
+    .badge span { color: #00ffaa; font-size: 16px; }
+    #bottom-hud {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 8px; width: 280px;
+    }
+    .bar-bg {
+      width: 100%; height: 10px; background: rgba(0, 0, 0, 0.6); border-radius: 5px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    #hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ff3366, #00ffaa); transition: width 0.2s; }
+    #reload-bar { width: 100%; height: 6px; background: #ffcc00; transition: width 0.05s linear; border-radius: 3px; }
+    #controls-hint {
+      position: absolute; bottom: 20px; left: 20px; color: rgba(255, 255, 255, 0.7); font-size: 12px;
+      background: rgba(0, 0, 0, 0.6); padding: 10px 14px; border-radius: 8px; line-height: 1.6;
+      border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px);
+    }
+    .joystick-zone {
+      position: absolute; bottom: 30px; width: 120px; height: 120px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.06); border: 2px dashed rgba(255, 255, 255, 0.2);
+      display: none; touch-action: none; pointer-events: auto;
+    }
+    #left-stick { left: 30px; }
+    #right-stick { right: 30px; }
+    .stick-knob {
+      position: absolute; top: 35px; left: 35px; width: 50px; height: 50px; border-radius: 50%;
+      background: rgba(0, 255, 170, 0.6); box-shadow: 0 0 10px rgba(0, 255, 170, 0.5);
+    }
+    #fire-btn-mobile {
+      position: absolute; bottom: 170px; right: 40px; width: 70px; height: 70px; border-radius: 50%;
+      background: rgba(255, 51, 102, 0.85); color: #fff; font-weight: bold; font-size: 14px;
+      display: none; align-items: center; justify-content: center; pointer-events: auto;
+      border: 2px solid rgba(255, 255, 255, 0.3); box-shadow: 0 0 15px rgba(255, 51, 102, 0.5);
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="hud">
+    <div id="top-bar">
+      <div class="badge">TANK: <span>MEDIUM-1</span></div>
+      <div class="badge">SCORE: <span id="score-val">0</span></div>
+      <div class="badge">FPS: <span id="fps-val">60</span></div>
+    </div>
+    <div id="crosshair"><div id="crosshair-dot"></div></div>
+    <div id="bottom-hud">
+      <div class="bar-bg"><div id="hp-bar"></div></div>
+      <div id="reload-bar"></div>
+    </div>
+    <div id="controls-hint">
+      <strong>DESKTOP:</strong> WASD = Drive Hull | MOUSE = Aim Turret | CLICK = Fire | SPACE = Handbrake<br>
+      <strong>MOBILE:</strong> Dual Virtual Joysticks (Touch Screen)
+    </div>
+    <div id="left-stick" class="joystick-zone"><div id="left-knob" class="stick-knob"></div></div>
+    <div id="right-stick" class="joystick-zone"><div id="right-knob" class="stick-knob"></div></div>
+    <div id="fire-btn-mobile">FIRE</div>
+  </div>
+  <script>
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const actx = new AudioCtx();
+    function playShotSound() {
+      if (actx.state === 'suspended') actx.resume();
+      const now = actx.currentTime;
+      const osc = actx.createOscillator();
+      const gain = actx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(30, now + 0.35);
+      gain.gain.setValueAtTime(0.8, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+      osc.connect(gain);
+      gain.connect(actx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+      const bufSize = actx.sampleRate * 0.3;
+      const noiseBuffer = actx.createBuffer(1, bufSize, actx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) output[i] = Math.random() * 2 - 1;
+      const whiteNoise = actx.createBufferSource();
+      whiteNoise.buffer = noiseBuffer;
+      const noiseGain = actx.createGain();
+      noiseGain.gain.setValueAtTime(0.6, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+      whiteNoise.connect(noiseGain);
+      noiseGain.connect(actx.destination);
+      whiteNoise.start(now);
+    }
+    function playHitSound() {
+      if (actx.state === 'suspended') actx.resume();
+      const now = actx.currentTime;
+      const osc = actx.createOscillator();
+      const gain = actx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(80, now + 0.2);
+      gain.gain.setValueAtTime(0.5, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.connect(gain);
+      gain.connect(actx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdce5ed);
+    scene.fog = new THREE.FogExp2(0xdce5ed, 0.012);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xfff4e6, 0.85);
+    dirLight.position.set(45, 60, 30);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 10;
+    dirLight.shadow.camera.far = 160;
+    const d = 55;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const groundGeo = new THREE.PlaneGeometry(260, 260, 32, 32);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x8ea37d });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const obstacleMat = new THREE.MeshLambertMaterial({ color: 0xc4b293 });
+    const crateMat = new THREE.MeshLambertMaterial({ color: 0xd97c38 });
+    const concreteMat = new THREE.MeshLambertMaterial({ color: 0x7a838f });
+
+    function createBox(w, h, depth, x, y, z, mat, rotY=0) {
+      const geo = new THREE.BoxGeometry(w, h, depth);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y + h/2, z);
+      mesh.rotation.y = rotY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    createBox(260, 6, 4, 0, 0, -130, concreteMat);
+    createBox(260, 6, 4, 0, 0, 130, concreteMat);
+    createBox(4, 6, 260, -130, 0, 0, concreteMat);
+    createBox(4, 6, 260, 130, 0, 0, concreteMat);
+    createBox(16, 5, 16, 0, 0, 0, obstacleMat);
+    createBox(8, 7, 8, 0, 5, 0, obstacleMat);
+    createBox(12, 4, 22, -40, 0, -25, obstacleMat, 0.3);
+    createBox(14, 4, 14, 40, 0, -35, obstacleMat, -0.2);
+    createBox(14, 4, 20, -45, 0, 40, obstacleMat, -0.4);
+    createBox(20, 4, 14, 50, 0, 45, obstacleMat, 0.5);
+
+    for (let i = 0; i < 30; i++) {
+      const rx = (Math.random() - 0.5) * 200;
+      const rz = (Math.random() - 0.5) * 200;
+      if (Math.hypot(rx, rz) > 16) {
+        createBox(3, 3, 3, rx, 0, rz, Math.random() > 0.5 ? crateMat : concreteMat, Math.random() * Math.PI);
+      }
+    }
+
+    function buildTank(hullColor=0x4a6344, turretColor=0x3b5236) {
+      const tankGroup = new THREE.Group();
+      const hullMat = new THREE.MeshLambertMaterial({ color: hullColor });
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.4, 6.2), hullMat);
+      hull.position.y = 1.1;
+      hull.castShadow = true;
+      hull.receiveShadow = true;
+      tankGroup.add(hull);
+
+      const glacis = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.1, 1.8), hullMat);
+      glacis.position.set(0, 1.25, 2.7);
+      glacis.rotation.x = -0.55;
+      glacis.castShadow = true;
+      tankGroup.add(glacis);
+
+      const trackMat = new THREE.MeshLambertMaterial({ color: 0x222225 });
+      const leftTrack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 6.6), trackMat);
+      leftTrack.position.set(-2.2, 0.7, 0);
+      leftTrack.castShadow = true;
+      tankGroup.add(leftTrack);
+
+      const rightTrack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.2, 6.6), trackMat);
+      rightTrack.position.set(2.2, 0.7, 0);
+      rightTrack.castShadow = true;
+      tankGroup.add(rightTrack);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.25, 10);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshLambertMaterial({ color: 0x3a3a40 });
+      for (let z = -2.4; z <= 2.4; z += 1.2) {
+        const wL = new THREE.Mesh(wheelGeo, wheelMat);
+        wL.position.set(-2.7, 0.6, z);
+        tankGroup.add(wL);
+        const wR = new THREE.Mesh(wheelGeo, wheelMat);
+        wR.position.set(2.7, 0.6, z);
+        tankGroup.add(wR);
+      }
+
+      const turretPivot = new THREE.Group();
+      turretPivot.position.set(0, 1.85, 0.2);
+      const turretMat = new THREE.MeshLambertMaterial({ color: turretColor });
+      const turret = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 3.4), turretMat);
+      turret.position.set(0, 0.55, -0.2);
+      turret.castShadow = true;
+      turretPivot.add(turret);
+
+      const cupola = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12), turretMat);
+      cupola.position.set(-0.65, 1.2, -0.4);
+      turretPivot.add(cupola);
+
+      const barrelPivot = new THREE.Group();
+      barrelPivot.position.set(0, 0.55, 1.5);
+      const mantlet = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), trackMat);
+      mantlet.position.set(0, 0, 0.2);
+      barrelPivot.add(mantlet);
+
+      const barrelGeo = new THREE.CylinderGeometry(0.14, 0.16, 4.2, 12);
+      barrelGeo.rotateX(Math.PI / 2);
+      const barrel = new THREE.Mesh(barrelGeo, trackMat);
+      barrel.position.set(0, 0, 2.4);
+      barrel.castShadow = true;
+      barrelPivot.add(barrel);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.6), trackMat);
+      muzzle.position.set(0, 0, 4.4);
+      barrelPivot.add(muzzle);
+
+      turretPivot.add(barrelPivot);
+      tankGroup.add(turretPivot);
+
+      return { root: tankGroup, turretPivot, barrelPivot };
+    }
+
+    const playerTank = buildTank(0x3e5939, 0x30472c);
+    playerTank.root.position.set(0, 0, 30);
+    scene.add(playerTank.root);
+
+    const bots = [];
+    const botColors = [0x78352b, 0x6e3c35, 0x824234];
+    for (let i = 0; i < 5; i++) {
+      const bot = buildTank(botColors[i % botColors.length], 0x542921);
+      const bx = (Math.random() - 0.5) * 160;
+      const bz = -30 - Math.random() * 80;
+      bot.root.position.set(bx, 0, bz);
+      bot.root.rotation.y = Math.PI;
+      bot.hp = 100;
+      bot.alive = true;
+      scene.add(bot.root);
+      bots.push(bot);
+    }
+
+    const keys = { w: false, s: false, a: false, d: false, space: false };
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || k === 'arrowup') keys.w = true;
+      if (k === 's' || k === 'arrowdown') keys.s = true;
+      if (k === 'a' || k === 'arrowleft') keys.a = true;
+      if (k === 'd' || k === 'arrowright') keys.d = true;
+      if (k === ' ') keys.space = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || k === 'arrowup') keys.w = false;
+      if (k === 's' || k === 'arrowdown') keys.s = false;
+      if (k === 'a' || k === 'arrowleft') keys.a = false;
+      if (k === 'd' || k === 'arrowright') keys.d = false;
+      if (k === ' ') keys.space = false;
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const targetAimPoint = new THREE.Vector3();
+
+    window.addEventListener('mousemove', (e) => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      raycaster.ray.intersectPlane(groundPlane, targetAimPoint);
+    });
+
+    const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    if (isTouch) {
+      document.getElementById('left-stick').style.display = 'block';
+      document.getElementById('right-stick').style.display = 'block';
+      document.getElementById('fire-btn-mobile').style.display = 'flex';
+      document.getElementById('controls-hint').style.display = 'none';
+    }
+
+    let touchMoveVector = { x: 0, y: 0 };
+    let touchAimVector = { x: 0, y: 0 };
+
+    function setupJoystick(zoneId, knobId, onMove) {
+      const zone = document.getElementById(zoneId);
+      const knob = document.getElementById(knobId);
+      let touchId = null;
+      let startX = 0, startY = 0;
+
+      zone.addEventListener('touchstart', (e) => {
+        if (touchId !== null) return;
+        const t = e.changedTouches[0];
+        touchId = t.identifier;
+        const rect = zone.getBoundingClientRect();
+        startX = rect.left + rect.width / 2;
+        startY = rect.top + rect.height / 2;
+      });
+
+      zone.addEventListener('touchmove', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === touchId) {
+            const dx = t.clientX - startX;
+            const dy = t.clientY - startY;
+            const dist = Math.min(Math.hypot(dx, dy), 40);
+            const angle = Math.atan2(dy, dx);
+            const kx = Math.cos(angle) * dist;
+            const ky = Math.sin(angle) * dist;
+            knob.style.transform = "translate(" + kx + "px, " + ky + "px)";
+            onMove(kx / 40, ky / 40);
+          }
+        }
+      });
+
+      function reset() {
+        touchId = null;
+        knob.style.transform = 'translate(0px, 0px)';
+        onMove(0, 0);
+      }
+      zone.addEventListener('touchend', reset);
+      zone.addEventListener('touchcancel', reset);
+    }
+
+    setupJoystick('left-stick', 'left-knob', (x, y) => { touchMoveVector.x = x; touchMoveVector.y = -y; });
+    setupJoystick('right-stick', 'right-knob', (x, y) => { touchAimVector.x = x; touchAimVector.y = -y; });
+
+    const shells = [];
+    const shellMat = new THREE.MeshBasicMaterial({ color: 0xffd700 });
+    const shellGeo = new THREE.SphereGeometry(0.24, 8, 8);
+    let canShoot = true;
+    const reloadTime = 1100;
+    let reloadProgress = 1.0;
+    let score = 0;
+
+    function fireCannon() {
+      if (!canShoot) return;
+      canShoot = false;
+      reloadProgress = 0.0;
+      playShotSound();
+
+      playerTank.barrelPivot.position.z = 1.0;
+      const muzzleWorldPos = new THREE.Vector3();
+      playerTank.barrelPivot.localToWorld(muzzleWorldPos.set(0, 0, 4.6));
+
+      const shell = new THREE.Mesh(shellGeo, shellMat);
+      shell.position.copy(muzzleWorldPos);
+
+      const fireDir = new THREE.Vector3();
+      playerTank.barrelPivot.getWorldDirection(fireDir);
+      fireDir.negate();
+
+      const shellVelocity = fireDir.multiplyScalar(70);
+      shellVelocity.y += 1.6;
+
+      scene.add(shell);
+      shells.push({ mesh: shell, velocity: shellVelocity, spawnTime: performance.now() });
+
+      const flash = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffaa00 }));
+      flash.position.copy(muzzleWorldPos);
+      scene.add(flash);
+      setTimeout(() => scene.remove(flash), 40);
+      setTimeout(() => { canShoot = true; }, reloadTime);
+    }
+
+    window.addEventListener('mousedown', (e) => { if (e.button === 0) fireCannon(); });
+    document.getElementById('fire-btn-mobile').addEventListener('touchstart', (e) => { e.preventDefault(); fireCannon(); });
+
+    const particles = [];
+    function spawnExplosion(pos, color=0xff4400, count=16) {
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial({ color }));
+        p.position.copy(pos);
+        const vel = new THREE.Vector3((Math.random() - 0.5) * 14, Math.random() * 12 + 2, (Math.random() - 0.5) * 14);
+        scene.add(p);
+        particles.push({ mesh: p, vel, life: 1.0 });
+      }
+    }
+
+    let tankSpeed = 0;
+    const maxSpeed = 16.5;
+    const accel = 26.0;
+    const friction = 18.0;
+    const turnSpeed = 2.4;
+    let hullHeading = 0;
+    let targetTurretAngle = 0;
+
+    let lastTime = performance.now();
+    let frameCount = 0;
+    let lastFpsUpdate = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      lastTime = now;
+
+      frameCount++;
+      if (now - lastFpsUpdate > 500) {
+        document.getElementById('fps-val').innerText = Math.round((frameCount * 1000) / (now - lastFpsUpdate));
+        frameCount = 0;
+        lastFpsUpdate = now;
+      }
+
+      if (!canShoot) {
+        reloadProgress += dt / (reloadTime / 1000);
+        document.getElementById('reload-bar').style.width = Math.min(reloadProgress * 100, 100) + '%';
+      } else {
+        document.getElementById('reload-bar').style.width = '100%';
+      }
+
+      let forwardInput = 0;
+      let turnInput = 0;
+      if (keys.w) forwardInput += 1;
+      if (keys.s) forwardInput -= 1;
+      if (keys.a) turnInput += 1;
+      if (keys.d) turnInput -= 1;
+
+      if (Math.abs(touchMoveVector.y) > 0.1) forwardInput = touchMoveVector.y;
+      if (Math.abs(touchMoveVector.x) > 0.1) turnInput = -touchMoveVector.x;
+
+      if (forwardInput > 0) tankSpeed = Math.min(tankSpeed + accel * dt * forwardInput, maxSpeed);
+      else if (forwardInput < 0) tankSpeed = Math.max(tankSpeed + accel * dt * forwardInput, -maxSpeed * 0.5);
+      else {
+        if (tankSpeed > 0) tankSpeed = Math.max(0, tankSpeed - friction * dt);
+        else if (tankSpeed < 0) tankSpeed = Math.min(0, tankSpeed + friction * dt);
+      }
+
+      if (keys.space) tankSpeed *= 0.85;
+
+      hullHeading += turnSpeed * dt * turnInput * (forwardInput < 0 ? -1 : 1);
+      playerTank.root.rotation.y = hullHeading;
+
+      const moveX = Math.sin(hullHeading) * tankSpeed * dt;
+      const moveZ = Math.cos(hullHeading) * tankSpeed * dt;
+      playerTank.root.position.x += moveX;
+      playerTank.root.position.z += moveZ;
+
+      const turretWorldPos = new THREE.Vector3();
+      playerTank.turretPivot.getWorldPosition(turretWorldPos);
+
+      if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.2) {
+        targetTurretAngle = Math.atan2(touchAimVector.x, -touchAimVector.y);
+      } else {
+        targetTurretAngle = Math.atan2(targetAimPoint.x - turretWorldPos.x, targetAimPoint.z - turretWorldPos.z);
+      }
+
+      playerTank.turretPivot.rotation.y = targetTurretAngle - hullHeading;
+
+      if (playerTank.barrelPivot.position.z < 1.5) {
+        playerTank.barrelPivot.position.z += 4.0 * dt;
+      }
+
+      const camOffset = new THREE.Vector3(0, 9.5, -18.5);
+      const camRot = new THREE.Euler(0, targetTurretAngle + Math.PI, 0);
+      camOffset.applyEuler(camRot);
+      camera.position.copy(turretWorldPos).add(camOffset);
+      camera.lookAt(turretWorldPos.x, turretWorldPos.y + 2.0, turretWorldPos.z);
+
+      for (let i = shells.length - 1; i >= 0; i--) {
+        const s = shells[i];
+        s.velocity.y -= 9.8 * dt;
+        s.mesh.position.addScaledVector(s.velocity, dt);
+
+        if (s.mesh.position.y <= 0.1) {
+          spawnExplosion(s.mesh.position, 0xc4b293, 12);
+          playHitSound();
+          scene.remove(s.mesh);
+          shells.splice(i, 1);
+          continue;
+        }
+
+        let hit = false;
+        for (const bot of bots) {
+          if (!bot.alive) continue;
+          if (s.mesh.position.distanceTo(bot.root.position) < 3.2) {
+            spawnExplosion(s.mesh.position, 0xff3300, 24);
+            playHitSound();
+            bot.hp -= 35;
+            if (bot.hp <= 0) {
+              bot.alive = false;
+              scene.remove(bot.root);
+              score += 100;
+              document.getElementById('score-val').innerText = score;
+              spawnExplosion(bot.root.position, 0xff8800, 48);
+            }
+            scene.remove(s.mesh);
+            shells.splice(i, 1);
+            hit = true;
+            break;
+          }
+        }
+        if (hit) continue;
+
+        if (now - s.spawnTime > 4000) {
+          scene.remove(s.mesh);
+          shells.splice(i, 1);
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vel.y -= 16.0 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.life -= dt * 2.0;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0 || p.mesh.position.y <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
