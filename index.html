@@ -305,8 +305,8 @@
       tankGroup.add(hull);
 
       const glacis = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.1, 1.8), hullMat);
-      glacis.position.set(0, 1.25, 2.7);
-      glacis.rotation.x = -0.55;
+      glacis.position.set(0, 1.25, -2.7);
+      glacis.rotation.x = 0.55;
       glacis.castShadow = true;
       tankGroup.add(glacis);
 
@@ -420,7 +420,21 @@
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
-      raycaster.ray.intersectPlane(groundPlane, targetAimPoint);
+      
+      // Raycast against obstacles and ground for pinpoint 3D aim point
+      const hits = raycaster.intersectObjects(scene.children, true);
+      let foundHit = false;
+      for (const h of hits) {
+        // Don't intersect player tank itself
+        if (!playerTank.root.getObjectById(h.object.id)) {
+          targetAimPoint.copy(h.point);
+          foundHit = true;
+          break;
+        }
+      }
+      if (!foundHit) {
+        raycaster.ray.intersectPlane(groundPlane, targetAimPoint);
+      }
     });
 
     const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -583,20 +597,24 @@
       hullHeading += turnSpeed * dt * turnInput * (forwardInput < 0 ? -1 : 1);
       playerTank.root.rotation.y = hullHeading;
 
-      const moveX = Math.sin(hullHeading) * tankSpeed * dt;
-      const moveZ = Math.cos(hullHeading) * tankSpeed * dt;
+      // Forward is along -Z in Three.js coordinate space
+      const moveX = -Math.sin(hullHeading) * tankSpeed * dt;
+      const moveZ = -Math.cos(hullHeading) * tankSpeed * dt;
       playerTank.root.position.x += moveX;
       playerTank.root.position.z += moveZ;
 
       const turretWorldPos = new THREE.Vector3();
       playerTank.turretPivot.getWorldPosition(turretWorldPos);
 
-      if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.2) {
+      // Persistent Aiming: Only update aim angle when stick is actively held
+      if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.15) {
+        // On touch: steer aim angle continuously based on stick angle
         targetTurretAngle = Math.atan2(-touchAimVector.x, -touchAimVector.y);
-      } else {
-        // Aim toward mouse crosshair on ground
-        targetTurretAngle = Math.atan2(turretWorldPos.x - targetAimPoint.x, turretWorldPos.z - targetAimPoint.z);
+      } else if (!isTouch) {
+        // On desktop with mouse: aim at 3D raycast target
+        targetTurretAngle = Math.atan2(targetAimPoint.x - turretWorldPos.x, targetAimPoint.z - turretWorldPos.z);
       }
+      // If mobile and stick released: targetTurretAngle stays where it was! Zero snapping back!
 
       // Smooth Turret Traverse (WoT style traverse rate: 3.5 rad/sec)
       const desiredRelAngle = targetTurretAngle - hullHeading;
