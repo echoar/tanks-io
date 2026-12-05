@@ -63,6 +63,24 @@
       display: none; align-items: center; justify-content: center; pointer-events: auto;
       border: 2px solid rgba(255, 255, 255, 0.3); box-shadow: 0 0 15px rgba(255, 51, 102, 0.5);
     }
+  
+    #abilities-bar {
+      position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 12px; z-index: 15; pointer-events: auto;
+    }
+    .ability-btn {
+      background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 12px; font-weight: bold;
+      padding: 10px 16px; border-radius: 8px; border: 1px solid rgba(0, 255, 170, 0.4);
+      display: flex; align-items: center; gap: 8px; cursor: pointer; position: relative;
+      overflow: hidden; backdrop-filter: blur(6px); box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+    }
+    .ability-btn:hover { border-color: #00ffaa; box-shadow: 0 0 12px rgba(0, 255, 170, 0.6); }
+    .ab-key { color: #00ffaa; font-size: 13px; }
+    .ab-cd {
+      position: absolute; left: 0; bottom: 0; width: 0%; height: 3px; background: #ffcc00;
+      transition: width 0.05s linear;
+    }
+
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -75,12 +93,29 @@
       <div class="badge">FPS: <span id="fps-val">60</span></div>
     </div>
     <div id="crosshair"><div id="crosshair-dot"></div></div>
+    
+    <!-- Whacky Sci-Fi / WW2 Abilities Bar -->
+    <div id="abilities-bar">
+      <div id="ab-1" class="ability-btn" onclick="activateAbility(1)">
+        <span class="ab-key">[1]</span> NITRO
+        <div id="cd-1" class="ab-cd"></div>
+      </div>
+      <div id="ab-2" class="ability-btn" onclick="activateAbility(2)">
+        <span class="ab-key">[2]</span> EMP SHOCK
+        <div id="cd-2" class="ab-cd"></div>
+      </div>
+      <div id="ab-3" class="ability-btn" onclick="activateAbility(3)">
+        <span class="ab-key">[3]</span> RAILGUN
+        <div id="cd-3" class="ab-cd"></div>
+      </div>
+    </div>
+
     <div id="bottom-hud">
       <div class="bar-bg"><div id="hp-bar"></div></div>
       <div id="reload-bar"></div>
     </div>
     <div id="controls-hint">
-      <strong>DESKTOP:</strong> WASD = Drive Hull | MOUSE = Aim Turret | CLICK = Fire | SPACE = Handbrake<br>
+      <strong>DESKTOP:</strong> WASD = Drive | QE = Swivel Turret | MOUSE = Aim | CLICK = Fire | 1,2,3 = Sci-Fi Abilities | SPACE = Handbrake<br>
       <strong>MOBILE:</strong> Dual Virtual Joysticks (Touch Screen)
     </div>
     <div id="left-stick" class="joystick-zone"><div id="left-knob" class="stick-knob"></div></div>
@@ -294,13 +329,18 @@
       bots.push(bot);
     }
 
-    const keys = { w: false, s: false, a: false, d: false, space: false };
+    const keys = { w: false, s: false, a: false, d: false, q: false, e: false, space: false, '1': false, '2': false, '3': false };
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (k === 'w' || k === 'arrowup') keys.w = true;
       if (k === 's' || k === 'arrowdown') keys.s = true;
       if (k === 'a' || k === 'arrowleft') keys.a = true;
       if (k === 'd' || k === 'arrowright') keys.d = true;
+      if (k === 'q') keys.q = true;
+      if (k === 'e') keys.e = true;
+      if (k === '1') activateAbility(1);
+      if (k === '2') activateAbility(2);
+      if (k === '3') activateAbility(3);
       if (k === ' ') keys.space = true;
     });
     window.addEventListener('keyup', (e) => {
@@ -309,6 +349,8 @@
       if (k === 's' || k === 'arrowdown') keys.s = false;
       if (k === 'a' || k === 'arrowleft') keys.a = false;
       if (k === 'd' || k === 'arrowright') keys.d = false;
+      if (k === 'q') keys.q = false;
+      if (k === 'e') keys.e = false;
       if (k === ' ') keys.space = false;
     });
 
@@ -396,15 +438,16 @@
       const muzzleWorldPos = new THREE.Vector3();
       playerTank.barrelPivot.localToWorld(muzzleWorldPos.set(0, 0, -4.6));
 
+      const barrelBaseWorldPos = new THREE.Vector3();
+      playerTank.barrelPivot.localToWorld(barrelBaseWorldPos.set(0, 0, 0));
+
       const shell = new THREE.Mesh(shellGeo, shellMat);
       shell.position.copy(muzzleWorldPos);
 
-      const fireDir = new THREE.Vector3();
-      playerTank.barrelPivot.getWorldDirection(fireDir);
-      // fireDir is forward
-
-      const shellVelocity = fireDir.multiplyScalar(70);
-      shellVelocity.y += 1.6;
+      // GUARANTEED forward direction from barrel base to muzzle tip
+      const fireDir = new THREE.Vector3().subVectors(muzzleWorldPos, barrelBaseWorldPos).normalize();
+      const shellVelocity = fireDir.multiplyScalar(85);
+      shellVelocity.y += 1.2;
 
       scene.add(shell);
       shells.push({ mesh: shell, velocity: shellVelocity, spawnTime: performance.now() });
@@ -431,8 +474,8 @@
     }
 
     let tankSpeed = 0;
-    const maxSpeed = 16.5;
-    const accel = 26.0;
+    let maxSpeed_eff = 16.5;
+    let accel_eff = 26.0;
     const friction = 18.0;
     const turnSpeed = 2.4;
     let hullHeading = 0;
@@ -471,8 +514,8 @@
       if (Math.abs(touchMoveVector.y) > 0.1) forwardInput = touchMoveVector.y;
       if (Math.abs(touchMoveVector.x) > 0.1) turnInput = -touchMoveVector.x;
 
-      if (forwardInput > 0) tankSpeed = Math.min(tankSpeed + accel * dt * forwardInput, maxSpeed);
-      else if (forwardInput < 0) tankSpeed = Math.max(tankSpeed + accel * dt * forwardInput, -maxSpeed * 0.5);
+      if (forwardInput > 0) tankSpeed = Math.min(tankSpeed + accel_eff * dt * forwardInput, maxSpeed_eff);
+      else if (forwardInput < 0) tankSpeed = Math.max(tankSpeed + accel_eff * dt * forwardInput, -maxSpeed_eff * 0.5);
       else {
         if (tankSpeed > 0) tankSpeed = Math.max(0, tankSpeed - friction * dt);
         else if (tankSpeed < 0) tankSpeed = Math.min(0, tankSpeed + friction * dt);
