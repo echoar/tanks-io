@@ -254,20 +254,20 @@
       turretPivot.add(cupola);
 
       const barrelPivot = new THREE.Group();
-      barrelPivot.position.set(0, 0.55, 1.5);
+      barrelPivot.position.set(0, 0.55, -1.5);
       const mantlet = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.8), trackMat);
-      mantlet.position.set(0, 0, 0.2);
+      mantlet.position.set(0, 0, -0.2);
       barrelPivot.add(mantlet);
 
       const barrelGeo = new THREE.CylinderGeometry(0.14, 0.16, 4.2, 12);
       barrelGeo.rotateX(Math.PI / 2);
       const barrel = new THREE.Mesh(barrelGeo, trackMat);
-      barrel.position.set(0, 0, 2.4);
+      barrel.position.set(0, 0, -2.4);
       barrel.castShadow = true;
       barrelPivot.add(barrel);
 
       const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.35, 0.6), trackMat);
-      muzzle.position.set(0, 0, 4.4);
+      muzzle.position.set(0, 0, -4.4);
       barrelPivot.add(muzzle);
 
       turretPivot.add(barrelPivot);
@@ -392,16 +392,16 @@
       reloadProgress = 0.0;
       playShotSound();
 
-      playerTank.barrelPivot.position.z = 1.0;
+      playerTank.barrelPivot.position.z = -1.0;
       const muzzleWorldPos = new THREE.Vector3();
-      playerTank.barrelPivot.localToWorld(muzzleWorldPos.set(0, 0, 4.6));
+      playerTank.barrelPivot.localToWorld(muzzleWorldPos.set(0, 0, -4.6));
 
       const shell = new THREE.Mesh(shellGeo, shellMat);
       shell.position.copy(muzzleWorldPos);
 
       const fireDir = new THREE.Vector3();
       playerTank.barrelPivot.getWorldDirection(fireDir);
-      fireDir.negate();
+      // fireDir is forward
 
       const shellVelocity = fireDir.multiplyScalar(70);
       shellVelocity.y += 1.6;
@@ -492,22 +492,33 @@
       playerTank.turretPivot.getWorldPosition(turretWorldPos);
 
       if (Math.hypot(touchAimVector.x, touchAimVector.y) > 0.2) {
-        targetTurretAngle = Math.atan2(touchAimVector.x, -touchAimVector.y);
+        targetTurretAngle = Math.atan2(-touchAimVector.x, -touchAimVector.y);
       } else {
-        targetTurretAngle = Math.atan2(targetAimPoint.x - turretWorldPos.x, targetAimPoint.z - turretWorldPos.z);
+        // Aim toward mouse crosshair on ground
+        targetTurretAngle = Math.atan2(turretWorldPos.x - targetAimPoint.x, turretWorldPos.z - targetAimPoint.z);
       }
 
-      playerTank.turretPivot.rotation.y = targetTurretAngle - hullHeading;
+      // Smooth Turret Traverse (WoT style traverse rate: 3.5 rad/sec)
+      const desiredRelAngle = targetTurretAngle - hullHeading;
+      let diffAngle = (desiredRelAngle - playerTank.turretPivot.rotation.y) % (Math.PI * 2);
+      if (diffAngle > Math.PI) diffAngle -= Math.PI * 2;
+      if (diffAngle < -Math.PI) diffAngle += Math.PI * 2;
 
-      if (playerTank.barrelPivot.position.z < 1.5) {
-        playerTank.barrelPivot.position.z += 4.0 * dt;
+      const maxTraverse = 4.2 * dt; // max rad per frame
+      playerTank.turretPivot.rotation.y += Math.max(-maxTraverse, Math.min(maxTraverse, diffAngle));
+
+      if (playerTank.barrelPivot.position.z > -1.5) {
+        playerTank.barrelPivot.position.z -= 4.0 * dt;
       }
 
-      const camOffset = new THREE.Vector3(0, 9.5, -18.5);
-      const camRot = new THREE.Euler(0, targetTurretAngle + Math.PI, 0);
+      // Third-person chase camera positioned behind the turret heading
+      const actualTurretWorldAngle = hullHeading + playerTank.turretPivot.rotation.y;
+      const camOffset = new THREE.Vector3(0, 7.5, 17.5);
+      const camRot = new THREE.Euler(0, actualTurretWorldAngle, 0);
       camOffset.applyEuler(camRot);
-      camera.position.copy(turretWorldPos).add(camOffset);
-      camera.lookAt(turretWorldPos.x, turretWorldPos.y + 2.0, turretWorldPos.z);
+      const targetCamPos = new THREE.Vector3().copy(turretWorldPos).add(camOffset);
+      camera.position.lerp(targetCamPos, 0.15); // Smooth camera lag
+      camera.lookAt(turretWorldPos.x, turretWorldPos.y + 1.8, turretWorldPos.z);
 
       for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i];
