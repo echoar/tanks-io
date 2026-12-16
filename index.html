@@ -183,14 +183,92 @@
       box-shadow: 0 0 12px #00ffaa;
     }
 
+  
+    /* Bullet Time Vignette Overlay */
+    #bullet-time-vignette {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none; z-index: 5; opacity: 0;
+      box-shadow: inset 0 0 100px rgba(0, 255, 255, 0.5), inset 0 0 200px rgba(0, 100, 255, 0.3);
+      transition: opacity 0.15s ease-out;
+      backdrop-filter: blur(0px);
+    }
+    #bullet-time-vignette.active {
+      opacity: 1;
+      backdrop-filter: blur(1.5px) contrast(1.15);
+    }
+
+    /* Trickshot Floating Banner */
+    #trickshot-banner {
+      position: absolute; top: 18%; left: 50%; transform: translate(-50%, -50%) scale(0.5);
+      background: linear-gradient(135deg, rgba(255, 0, 128, 0.9), rgba(0, 255, 255, 0.9));
+      color: #fff; font-size: 26px; font-weight: 900; letter-spacing: 2px;
+      padding: 12px 28px; border-radius: 12px; border: 2px solid #fff;
+      box-shadow: 0 0 30px rgba(0, 255, 255, 0.8), 0 0 60px rgba(255, 0, 128, 0.6);
+      text-transform: uppercase; opacity: 0; pointer-events: none; z-index: 50;
+      transition: transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.2s;
+    }
+    #trickshot-banner.show {
+      opacity: 1; transform: translate(-50%, -50%) scale(1.15);
+    }
+
+    /* Class Selector Bar */
+    #class-bar {
+      display: flex; gap: 8px; pointer-events: auto;
+    }
+    .class-btn {
+      background: rgba(15, 20, 28, 0.85); color: #8ea37d; border: 1px solid rgba(255,255,255,0.15);
+      padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: bold; cursor: pointer;
+      backdrop-filter: blur(4px); transition: all 0.15s;
+    }
+    .class-btn.active {
+      border-color: #00ffaa; color: #00ffaa; background: rgba(0, 255, 170, 0.15);
+      box-shadow: 0 0 10px rgba(0, 255, 170, 0.4);
+    }
+
+    /* Boost & Slow-Mo Gauges */
+    .gauge-container {
+      width: 100%; display: flex; gap: 6px; align-items: center; font-size: 10px; color: #aaa; font-weight: bold;
+    }
+    .gauge-bg {
+      flex: 1; height: 8px; background: rgba(0,0,0,0.6); border-radius: 4px; overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    #boost-fill {
+      width: 100%; height: 100%; background: linear-gradient(90deg, #ff8800, #ffff00);
+      box-shadow: 0 0 8px #ff8800; transition: width 0.05s linear;
+    }
+    #slowmo-fill {
+      width: 100%; height: 100%; background: linear-gradient(90deg, #0088ff, #00ffff);
+      box-shadow: 0 0 8px #00ffff; transition: width 0.05s linear;
+    }
+
+    /* Mobile aerial buttons */
+    #jump-btn-mobile, #boost-btn-mobile, #slowmo-btn-mobile {
+      position: absolute; width: 56px; height: 56px; border-radius: 50%;
+      color: #fff; font-weight: bold; font-size: 11px; display: none;
+      align-items: center; justify-content: center; pointer-events: auto;
+      border: 2px solid rgba(255, 255, 255, 0.3); z-index: 30;
+      box-shadow: 0 0 12px rgba(0,0,0,0.5); user-select: none;
+    }
+    #jump-btn-mobile { bottom: 95px; right: 115px; background: rgba(0, 200, 255, 0.85); }
+    #boost-btn-mobile { bottom: 165px; right: 115px; background: rgba(255, 136, 0, 0.85); }
+    #slowmo-btn-mobile { bottom: 235px; right: 55px; background: rgba(180, 0, 255, 0.85); }
+
   </style>
   <script src="three.min.js"></script>
 </head>
 <body>
   <div id="canvas-container"></div>
   <div id="hud">
+    <div id="bullet-time-vignette"></div>
+    <div id="trickshot-banner">AERIAL TRICKSHOT! +300</div>
     <div id="top-bar">
-      <div class="badge">TANK: <span>MEDIUM-1</span></div>
+      <div id="class-bar">
+        <button class="class-btn" id="btn-class-0" onclick="selectClass(0)">[1] ACROBAT</button>
+        <button class="class-btn active" id="btn-class-1" onclick="selectClass(1)">[2] BRAWLER</button>
+        <button class="class-btn" id="btn-class-2" onclick="selectClass(2)">[3] JUGGERNAUT</button>
+        <button class="class-btn" id="btn-class-3" onclick="selectClass(3)">[4] RAIL-SNIPER</button>
+      </div>
       <div class="badge">SCORE: <span id="score-val">0</span></div>
       <div class="badge">FPS: <span id="fps-val">60</span></div>
     </div>
@@ -216,11 +294,22 @@
     <div id="bottom-hud">
       <div class="bar-bg"><div id="hp-bar"></div></div>
       <div id="reload-bar"></div>
+      <div class="gauge-container">
+        <span>BOOST</span>
+        <div class="gauge-bg"><div id="boost-fill"></div></div>
+      </div>
+      <div class="gauge-container">
+        <span>SLOW-MO</span>
+        <div class="gauge-bg"><div id="slowmo-fill"></div></div>
+      </div>
     </div>
     <div id="controls-hint">
-      <strong>DESKTOP:</strong> WASD = Drive | QE = Swivel Turret | MOUSE = Aim | CLICK = Fire | 1,2,3 = Sci-Fi Abilities | SPACE = Handbrake<br>
-      <strong>MOBILE:</strong> Dual Virtual Joysticks (Touch Screen)
+      <strong>ROCKET LEAGUE AERIALS:</strong> SPACE = Jump / Double Jump / WASD Dodge Flips | SHIFT = Rocket Thrusters | RMB (in air) / Q = Slow-Mo Snipe<br>
+      <strong>CLASSES:</strong> 1 = Acrobat (3 Jumps) | 2 = Brawler (Balanced) | 3 = Juggernaut (Ground Slam Shockwave) | 4 = Rail-Sniper (Hover)
     </div>
+    <div id="jump-btn-mobile">JUMP</div>
+    <div id="boost-btn-mobile">BOOST</div>
+    <div id="slowmo-btn-mobile">SLOW</div>
     <div id="left-stick" class="joystick-zone"><div id="left-knob" class="stick-knob"></div></div>
     <div id="right-stick" class="joystick-zone"><div id="right-knob" class="stick-knob"></div></div>
     <div id="fire-btn-mobile">FIRE</div>
@@ -444,19 +533,152 @@
       bots.push(bot);
     }
 
-    const keys = { w: false, s: false, a: false, d: false, q: false, e: false, space: false, '1': false, '2': false, '3': false };
+    
+    // --- TANK CLASSES CONFIGURATION ---
+    const TANK_CLASSES = [
+      {
+        name: "ACROBAT",
+        hp: 85,
+        maxSpeed: 23.0,
+        accel: 36.0,
+        jumps: 3,
+        slowmoDuration: 4.5,
+        reloadTime: 750,
+        bulletSpeed: 95,
+        damage: 28,
+        slam: false,
+        railgun: false,
+        hullColor: 0x00d2ff,
+        turretColor: 0x0088cc
+      },
+      {
+        name: "BRAWLER",
+        hp: 130,
+        maxSpeed: 17.0,
+        accel: 26.0,
+        jumps: 2,
+        slowmoDuration: 2.8,
+        reloadTime: 1100,
+        bulletSpeed: 85,
+        damage: 35,
+        slam: false,
+        railgun: false,
+        hullColor: 0x4a6344,
+        turretColor: 0x3b5236
+      },
+      {
+        name: "JUGGERNAUT",
+        hp: 240,
+        maxSpeed: 12.5,
+        accel: 18.0,
+        jumps: 1,
+        slowmoDuration: 1.5,
+        reloadTime: 1800,
+        bulletSpeed: 75,
+        damage: 75,
+        slam: true,
+        railgun: false,
+        hullColor: 0x8a2b2b,
+        turretColor: 0x5a1818
+      },
+      {
+        name: "RAIL-SNIPER",
+        hp: 95,
+        maxSpeed: 15.0,
+        accel: 22.0,
+        jumps: 2,
+        slowmoDuration: 5.0,
+        reloadTime: 1500,
+        bulletSpeed: 220,
+        damage: 90,
+        slam: false,
+        railgun: true,
+        hullColor: 0x9370db,
+        turretColor: 0x6a0dad
+      }
+    ];
+
+    let currentClassIdx = 1; // Brawler default
+    let currentClass = TANK_CLASSES[currentClassIdx];
+
+    function selectClass(idx) {
+      if (idx < 0 || idx >= TANK_CLASSES.length) return;
+      currentClassIdx = idx;
+      currentClass = TANK_CLASSES[idx];
+      document.querySelectorAll('.class-btn').forEach((b, i) => {
+        b.classList.toggle('active', i === idx);
+      });
+      playerHp = currentClass.hp;
+      maxHp = currentClass.hp;
+      updateHpBar();
+      jumpsRemaining = currentClass.jumps;
+      
+      // Update tank visual colors
+      if (playerTank && playerTank.root) {
+        playerTank.root.traverse(child => {
+          if (child.isMesh && child.material && child.material.color) {
+            if (child.name === 'turret') child.material.color.setHex(currentClass.turretColor);
+            else if (child.name === 'hull') child.material.color.setHex(currentClass.hullColor);
+          }
+        });
+      }
+    }
+    window.selectClass = selectClass;
+
+    // --- ROCKET LEAGUE AERIAL & FLIP STATE ---
+    let tankPosY = 0;
+    let tankVelY = 0;
+    const GRAVITY = 36.0;
+    let isGrounded = true;
+    let jumpsRemaining = 2;
+    let isFlipping = false;
+    let flipProgress = 0;
+    let flipAxis = new THREE.Vector3(1, 0, 0); // pitch (x) or roll (z)
+    let flipSign = 1;
+    let flipDuration = 0.55; // seconds
+    let boostAmount = 100.0;
+    let maxBoost = 100.0;
+    let isBoosting = false;
+
+    // --- BULLET TIME / SLOW-MO STATE ---
+    let isSlowMo = false;
+    let slowmoAmount = 100.0;
+    let maxSlowmo = 100.0;
+    let timeScale = 1.0;
+    const targetSlowMoScale = 0.22;
+    let playerHp = 130;
+    let maxHp = 130;
+
+    function triggerTrickshotBanner(text) {
+      const b = document.getElementById('trickshot-banner');
+      if (!b) return;
+      b.innerText = text;
+      b.classList.add('show');
+      setTimeout(() => b.classList.remove('show'), 1500);
+    }
+
+    function updateHpBar() {
+      const bar = document.getElementById('hp-bar');
+      if (bar) bar.style.width = Math.max(0, (playerHp / maxHp) * 100) + '%';
+    }
+
+    const keys = { w: false, s: false, a: false, d: false, q: false, e: false, space: false, shift: false };
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (k === 'w' || k === 'arrowup') keys.w = true;
       if (k === 's' || k === 'arrowdown') keys.s = true;
       if (k === 'a' || k === 'arrowleft') keys.a = true;
       if (k === 'd' || k === 'arrowright') keys.d = true;
-      if (k === 'q') keys.q = true;
-      if (k === 'e') keys.e = true;
-      if (k === '1') activateAbility(1);
-      if (k === '2') activateAbility(2);
-      if (k === '3') activateAbility(3);
-      if (k === ' ') keys.space = true;
+      if (k === 'q') { keys.q = true; toggleSlowMo(true); }
+      if (k === 'shift') keys.shift = true;
+      if (k === '1') selectClass(0);
+      if (k === '2') selectClass(1);
+      if (k === '3') selectClass(2);
+      if (k === '4') selectClass(3);
+      if (k === ' ' && !keys.space) {
+        keys.space = true;
+        handleJumpPress();
+      }
     });
     window.addEventListener('keyup', (e) => {
       const k = e.key.toLowerCase();
@@ -464,10 +686,117 @@
       if (k === 's' || k === 'arrowdown') keys.s = false;
       if (k === 'a' || k === 'arrowleft') keys.a = false;
       if (k === 'd' || k === 'arrowright') keys.d = false;
-      if (k === 'q') keys.q = false;
-      if (k === 'e') keys.e = false;
+      if (k === 'q') { keys.q = false; toggleSlowMo(false); }
+      if (k === 'shift') keys.shift = false;
       if (k === ' ') keys.space = false;
     });
+
+    window.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 2) toggleSlowMo(true);
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 2) toggleSlowMo(false);
+    });
+
+    function toggleSlowMo(active) {
+      if (active && slowmoAmount > 10) {
+        isSlowMo = true;
+        document.getElementById('bullet-time-vignette')?.classList.add('active');
+      } else {
+        isSlowMo = false;
+        document.getElementById('bullet-time-vignette')?.classList.remove('active');
+      }
+    }
+
+    function handleJumpPress() {
+      if (isGrounded) {
+        isGrounded = false;
+        tankVelY = currentClass.slam ? 14.0 : 19.5;
+        jumpsRemaining = currentClass.jumps - 1;
+        playJumpSound();
+      } else if (jumpsRemaining > 0 && !isFlipping) {
+        jumpsRemaining--;
+        isFlipping = true;
+        flipProgress = 0;
+        playFlipSound();
+        if (keys.w) {
+          flipAxis.set(1, 0, 0);
+          flipSign = -1;
+          tankSpeed = Math.min(tankSpeed + 16.0, currentClass.maxSpeed * 1.5);
+        } else if (keys.s) {
+          flipAxis.set(1, 0, 0);
+          flipSign = 1;
+          tankSpeed = Math.max(tankSpeed - 12.0, -currentClass.maxSpeed * 0.8);
+        } else if (keys.a) {
+          flipAxis.set(0, 0, 1);
+          flipSign = -1;
+          playerTank.root.position.x -= Math.cos(hullHeading) * 8.0;
+          playerTank.root.position.z += Math.sin(hullHeading) * 8.0;
+        } else if (keys.d) {
+          flipAxis.set(0, 0, 1);
+          flipSign = 1;
+          playerTank.root.position.x += Math.cos(hullHeading) * 8.0;
+          playerTank.root.position.z -= Math.sin(hullHeading) * 8.0;
+        } else {
+          tankVelY = 16.0;
+        }
+      } else if (currentClass.slam && !isGrounded) {
+        tankVelY = -45.0; // Slam down immediately
+      }
+    }
+
+    function playJumpSound() {
+      try {
+        if (actx.state === 'suspended') actx.resume();
+        const now = actx.currentTime;
+        const osc = actx.createOscillator();
+        const gain = actx.createGain();
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(360, now + 0.2);
+        gain.gain.setValueAtTime(0.4, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+        osc.connect(gain); gain.connect(actx.destination);
+        osc.start(now); osc.stop(now + 0.2);
+      } catch(e){}
+    }
+
+    function playFlipSound() {
+      try {
+        if (actx.state === 'suspended') actx.resume();
+        const now = actx.currentTime;
+        const osc = actx.createOscillator();
+        const gain = actx.createGain();
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(90, now + 0.3);
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        osc.connect(gain); gain.connect(actx.destination);
+        osc.start(now); osc.stop(now + 0.3);
+      } catch(e){}
+    }
+
+    function triggerGroundSlam(pos) {
+      triggerTrickshotBanner("GROUND SLAM SHOCKWAVE! +150");
+      score += 150;
+      document.getElementById('score-val').innerText = score;
+      spawnExplosion(pos, 0xffaa00, 36);
+      for (const bot of bots) {
+        if (!bot.alive) continue;
+        const dist = bot.root.position.distanceTo(pos);
+        if (dist < 26.0) {
+          bot.hp -= 60;
+          bot.root.position.y += 8.0;
+          spawnExplosion(bot.root.position, 0xff3300, 16);
+          if (bot.hp <= 0) {
+            bot.alive = false;
+            scene.remove(bot.root);
+            score += 100;
+            document.getElementById('score-val').innerText = score;
+          }
+        }
+      }
+    }
 
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
@@ -665,8 +994,36 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min((now - lastTime) / 1000, 0.08);
+      const dt_raw = Math.min((now - lastTime) / 1000, 0.08);
       lastTime = now;
+
+      // Bullet-time slow-mo management
+      if (isSlowMo) {
+        slowmoAmount = Math.max(0, slowmoAmount - (dt_raw / currentClass.slowmoDuration) * 100);
+        if (slowmoAmount <= 0) toggleSlowMo(false);
+      } else {
+        slowmoAmount = Math.min(maxSlowmo, slowmoAmount + dt_raw * 25);
+      }
+      document.getElementById('slowmo-fill').style.width = slowmoAmount + '%';
+
+      // Thruster Boost management
+      if (keys.shift) {
+        if (boostAmount > 0) {
+          isBoosting = true;
+          boostAmount = Math.max(0, boostAmount - dt_raw * 35);
+        } else {
+          isBoosting = false;
+        }
+      } else {
+        isBoosting = false;
+        boostAmount = Math.min(maxBoost, boostAmount + dt_raw * 20);
+      }
+      document.getElementById('boost-fill').style.width = boostAmount + '%';
+
+      // Effective simulation dt
+      const targetScale = isSlowMo ? targetSlowMoScale : 1.0;
+      timeScale += (targetScale - timeScale) * 0.2;
+      const dt = dt_raw * timeScale;
 
       frameCount++;
       if (now - lastFpsUpdate > 500) {
@@ -701,8 +1058,49 @@
 
       if (keys.space) tankSpeed *= 0.85;
 
+      // Boost speed addition
+      const boostMult = isBoosting ? 1.6 : 1.0;
+      maxSpeed_eff = currentClass.maxSpeed * boostMult;
+      accel_eff = currentClass.accel * (isBoosting ? 2.0 : 1.0);
+
       hullHeading += turnSpeed * dt * turnInput * (forwardInput < 0 ? -1 : 1);
       playerTank.root.rotation.y = hullHeading;
+
+      // Vertical & Aerial Physics
+      if (!isGrounded) {
+        tankVelY -= GRAVITY * dt;
+        tankPosY += tankVelY * dt;
+        if (isBoosting) tankVelY += 12.0 * dt; // Aerial thrusters
+
+        if (tankPosY <= 0) {
+          tankPosY = 0;
+          tankVelY = 0;
+          isGrounded = true;
+          jumpsRemaining = currentClass.jumps;
+          if (isFlipping) {
+            isFlipping = false;
+            playerTank.root.rotation.x = 0;
+            playerTank.root.rotation.z = 0;
+          }
+          if (currentClass.slam) {
+            triggerGroundSlam(playerTank.root.position);
+          }
+        }
+      }
+      playerTank.root.position.y = tankPosY;
+
+      // Rocket League Flip Rotation
+      if (isFlipping) {
+        flipProgress += dt / flipDuration;
+        const currentRot = flipProgress * Math.PI * 2 * flipSign;
+        if (flipAxis.x !== 0) playerTank.root.rotation.x = currentRot;
+        if (flipAxis.z !== 0) playerTank.root.rotation.z = currentRot;
+        if (flipProgress >= 1.0) {
+          isFlipping = false;
+          playerTank.root.rotation.x = 0;
+          playerTank.root.rotation.z = 0;
+        }
+      }
 
       // Forward is along -Z in Three.js coordinate space
       const moveX = -Math.sin(hullHeading) * tankSpeed * dt;
@@ -774,7 +1172,18 @@
             if (bot.hp <= 0) {
               bot.alive = false;
               scene.remove(bot.root);
-              score += 100;
+              let bonus = 100;
+              if (isFlipping) {
+                bonus += 400;
+                triggerTrickshotBanner("360 FLIP NO-SCOPE! +500");
+              } else if (!isGrounded) {
+                bonus += 200;
+                triggerTrickshotBanner("AIR TRICKSHOT! +300");
+              } else if (isSlowMo) {
+                bonus += 150;
+                triggerTrickshotBanner("BULLET-TIME SNIPE! +250");
+              }
+              score += bonus;
               document.getElementById('score-val').innerText = score;
               spawnExplosion(bot.root.position, 0xff8800, 48);
             }
